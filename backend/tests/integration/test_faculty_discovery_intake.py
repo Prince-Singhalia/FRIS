@@ -7,15 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import create_access_token
 from app.db.models import (
-    AuditEvent,
     ConnectorRun,
-    DiscoveryJob,
-    Faculty,
     ParseStatus,
     SourceRecord,
     UserRole,

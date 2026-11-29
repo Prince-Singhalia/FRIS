@@ -416,6 +416,7 @@ async def persist_results(
         Authorship,
         ConnectorRun,
         DiscoveryJob,
+        Faculty,
         FacultyPublicationMatch,
         JobStatus,
         MatchDecision,
@@ -753,6 +754,8 @@ async def persist_results(
                 matches_created += 1
 
         # Save review items
+        faculty_record = await session.get(Faculty, fid) if review_items_data else None
+        faculty_name = faculty_record.full_name if faculty_record else None
         for ri_data in review_items_data:
             session.add(
                 ReviewItem(
@@ -764,7 +767,7 @@ async def persist_results(
                     evidence={
                         **ri_data,
                         "faculty_id": str(fid),
-                        "faculty_name": faculty_profile.get("full_name"),
+                        "faculty_name": faculty_name,
                     },
                     explanation=(
                         f"Ambiguous duplicate: {ri_data.get('work_a_title', '')[:80]} "

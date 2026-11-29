@@ -53,7 +53,10 @@ async def search_authors(
 ):
     normalized_name = name.strip()
     if cursor:
-        available = [("OpenAlex", await OpenAlexConnector().search_author_candidates(normalized_name, cursor=cursor))]
+        openalex_page = await OpenAlexConnector().search_author_candidates(
+            normalized_name, cursor=cursor
+        )
+        available = [("OpenAlex", openalex_page)]
     else:
         openalex_result, semantic_result = await gather(
             OpenAlexConnector().search_author_candidates(normalized_name),
