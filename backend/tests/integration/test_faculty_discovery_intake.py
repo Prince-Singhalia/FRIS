@@ -11,7 +11,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import create_access_token
-from app.db.models import ConnectorRun, ParseStatus, SourceRecord, UserRolefrom app.db.models import (
+from app.db.models import (
     AuditEvent,
     ConnectorRun,
     DiscoveryJob,
