@@ -65,7 +65,7 @@ jobs:
 
       - name: Upload Bandit SAST report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bandit-sast-report
           path: backend/bandit-report.json
@@ -173,7 +173,7 @@ jobs:
 
       - name: Upload SCA & SBOM artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sca-sbom-reports
           path: |
@@ -434,7 +434,7 @@ jobs:
 
       - name: Upload OWASP ZAP DAST reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: owasp-zap-dast-reports
           path: zap-reports/*.html
