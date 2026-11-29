@@ -207,10 +207,13 @@ describe('App authentication flow', () => {
       pages: 1,
     })
     api.decideReview.mockResolvedValue({})
-    vi.spyOn(window, 'prompt').mockReturnValue('Confirmed against the source record')
     render(<App />)
     await screen.findByText('Good research starts with good evidence.')
     fireEvent.click(screen.getByRole('button', { name: /Review queue/ }))
+    fireEvent.change(
+      await screen.findByLabelText('Rationale for review review-1'),
+      { target: { value: 'Confirmed against the source record' } },
+    )
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
 
     await waitFor(() => expect(api.decideReview).toHaveBeenCalledWith(
@@ -218,7 +221,7 @@ describe('App authentication flow', () => {
       'accept',
       'Confirmed against the source record',
     ))
-    expect(await screen.findByRole('status')).toHaveTextContent('Review accepted.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Review accepted successfully.')
   })
 
   it('searches researcher candidates and paginates source-linked publications', async () => {
@@ -226,6 +229,7 @@ describe('App authentication flow', () => {
     api.searchOpenAlexAuthors.mockResolvedValue({
       results: [{
         id: 'https://openalex.org/A123',
+	provider: 'openalex',
         name: 'Ada Researcher',
         orcid: '0000-0002-7481-0810',
         affiliation: 'Example University',
@@ -274,7 +278,9 @@ describe('App authentication flow', () => {
 
     expect(await screen.findByText('Evidence led research')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'doi.org/10.1000/example' })).toHaveAttribute('href', 'https://doi.org/10.1000/example')
-    expect(screen.getByRole('link', { name: 'OpenAlex ↗' })).toHaveAttribute('href', 'https://example.org/work')
+    const openAlexLinks = screen.getAllByRole('link', { name: 'OpenAlex ↗' })
+    expect(openAlexLinks[0]).toHaveAttribute('href', 'https://openalex.org/authors/A123')
+    expect(openAlexLinks[1]).toHaveAttribute('href', 'https://example.org/work')
     fireEvent.click(screen.getByRole('button', { name: 'Load more publications' }))
 
     expect(await screen.findByText('A second work')).toBeInTheDocument()
