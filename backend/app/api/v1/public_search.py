@@ -63,9 +63,9 @@ async def search_authors(
             SemanticScholarConnector().search_author_candidates(normalized_name),
         )
         available = [("OpenAlex", openalex_result), ("Semantic Scholar", semantic_result)]
-    results = []
-    warnings = []
-    sources = []
+    results: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    sources: list[str] = []
     for source, result in available:
         if result.status == "succeeded":
             sources.append(source)
