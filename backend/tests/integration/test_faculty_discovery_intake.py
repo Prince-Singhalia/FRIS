@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import create_access_token
-from app.db.models import UserRole
+from app.db.models import (
+    AuditEvent,
+    ConnectorRun,
+    DiscoveryJob,
+    Faculty,
+    ParseStatus,
+    SourceRecord,
+    UserRole,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -74,6 +85,64 @@ async def test_create_faculty_queues_discovery_and_is_tenant_scoped(
         else:
             response = await api_client.get(path, headers=tenant_b_headers)
         assert response.status_code == 404, path
+
+
+async def test_faculty_delete_preserves_source_record_and_removes_profile(
+    api_client: AsyncClient,
+    auth_test_data: dict[str, str],
+    test_engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def submit_run(**_kwargs):
+        return SimpleNamespace(id="prefect-run-delete-integration")
+
+    monkeypatch.setattr("app.services.discovery_submission.submit_discovery_run", submit_run)
+    headers = _headers(auth_test_data["user_a_id"], auth_test_data["tenant_a_id"])
+    created = await api_client.post(
+        "/api/v1/faculty",
+        headers=headers,
+        json={"full_name": "Delete Regression Researcher"},
+    )
+    assert created.status_code == 201
+    faculty_id = created.json()["id"]
+    job_id = created.json()["discovery_job"]["id"]
+    session_factory = async_sessionmaker(
+        test_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    async with session_factory() as session:
+        connector_run = ConnectorRun(job_id=job_id, provider="integration-test")
+        session.add(connector_run)
+        await session.flush()
+        source_record = SourceRecord(
+            tenant_id=auth_test_data["tenant_a_id"],
+            provider="integration-test",
+            provider_record_id=f"delete-regression-{faculty_id}",
+            retrieved_at=datetime.now(UTC),
+            payload_hash="a" * 64,
+            normalized_payload={"title": "Evidence is retained"},
+            parse_status=ParseStatus.valid,
+            connector_run_id=connector_run.id,
+        )
+        session.add(source_record)
+        await session.commit()
+        source_record_id = source_record.id
+
+    response = await api_client.delete(f"/api/v1/faculty/{faculty_id}", headers=headers)
+    assert response.status_code == 204
+
+    profile_after_delete = await api_client.get(f"/api/v1/faculty/{faculty_id}", headers=headers)
+    assert profile_after_delete.status_code == 404
+
+    async with session_factory() as session:
+        retained_source = await session.get(SourceRecord, source_record_id)
+        assert retained_source is not None
+        assert retained_source.normalized_payload == {"title": "Evidence is retained"}
+        assert retained_source.connector_run_id is None
+        await session.execute(delete(SourceRecord).where(SourceRecord.id == source_record_id))
+        await session.commit()
 
 
 async def test_faculty_is_saved_and_failed_submission_is_visible(

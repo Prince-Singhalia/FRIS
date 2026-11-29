@@ -9,25 +9,27 @@ import uuid
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import TokenData, get_current_user, require_roles
 from app.db.models import (
     AuditAction,
     AuditEvent,
+    AuthorCandidate,
+    ConnectorRun,
+    DiscoveryJob,
     Faculty,
     FacultyAffiliation,
     FacultyIdentifier,
     FacultyNameVariant,
-    IdentifierType,
-    ResearchInterest,
-    Tenant,
-    DiscoveryJob,
-    SyncCheckpoint,
-    AuthorCandidate,
-    MatchDecision,
     FacultyPublicationMatch,
+    IdentifierType,
+    MatchDecision,
+    ResearchInterest,
+    SourceRecord,
+    SyncCheckpoint,
+    Tenant,
     VerificationStatus,
 )
 from app.db.session import get_db
@@ -258,7 +260,25 @@ async def delete_faculty(
         delete(FacultyPublicationMatch).where(FacultyPublicationMatch.faculty_id == faculty_id)
     )
     await db.execute(delete(SyncCheckpoint).where(SyncCheckpoint.faculty_id == faculty_id))
-    await db.execute(delete(DiscoveryJob).where(DiscoveryJob.faculty_id == faculty_id))
+
+    # Preserve source-record evidence while unlinking it from discovery connector
+    # runs. connector_runs are deleted with their discovery job, and source_records
+    # have a restrictive FK to those runs; leaving the link in place causes the
+    # job/faculty deletion transaction to fail with a database 500.
+    faculty_job_ids = select(DiscoveryJob.id).where(
+        DiscoveryJob.faculty_id == faculty_id,
+        DiscoveryJob.tenant_id == tenant_id,
+    )
+    faculty_connector_run_ids = select(ConnectorRun.id).where(
+        ConnectorRun.job_id.in_(faculty_job_ids)
+    )
+    await db.execute(
+        update(SourceRecord)
+        .where(SourceRecord.connector_run_id.in_(faculty_connector_run_ids))
+        .values(connector_run_id=None)
+    )
+    await db.execute(delete(DiscoveryJob).where(DiscoveryJob.id.in_(faculty_job_ids)))
+
     name = faculty.full_name
     await db.delete(faculty)
     db.add(
